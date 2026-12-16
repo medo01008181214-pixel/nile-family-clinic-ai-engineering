@@ -1,0 +1,41 @@
+==============================================================================
+Nile Family Clinic - Session 6 - check_all.py
+python 3.10.12 | sqlite 3.37.2 | real HTTP on 127.0.0.1
+==============================================================================
+[01] PASS  schema: tables + partial UNIQUE index   (506 ms)
+        4 tables + partial UNIQUE index on bookings(slot_id) WHERE status='confirmed'
+[02] PASS  book a free slot -> 201, slot booked, audit row   (515 ms)
+        201 booking_id=1, slot 1 -> booked, 1 audit row
+[03] PASS  book it again -> 409 SLOT_TAKEN   (508 ms)
+        second request: 409 SLOT_TAKEN (we held the lock and decided, no crash)
+[04] PASS  book a slot that does not exist -> 404   (505 ms)
+        404 SLOT_NOT_FOUND
+[05] PASS  rush: 20 at once -> exactly one 201   (523 ms)
+        20 simultaneous requests -> {201: 1, 409: 19}
+[06] PASS  rush: the other 19 -> 409   (1586 ms)
+        19 x 409, all of them the polite SLOT_TAKEN, not one database error
+[07] PASS  rush: one booking row, one audit row   (1535 ms)
+        exactly 1 booking row and 1 audit row after the rush
+[08] PASS  invariants hold after the rush   (1548 ms)
+        no double booking, no slot left open with a booking, no booked slot without one
+[09] PASS  idempotency: same key -> same booking   (507 ms)
+        retry with the same key -> same booking_id 1, 1 row total
+[10] PASS  idempotency: replayed body is identical   (506 ms)
+        the replayed body is byte for byte the original 201
+[11] PASS  idempotency: new key does not unlock a taken slot   (509 ms)
+        a fresh key on a taken slot still gets 409: the key repeats a request, it does not reserve a slot
+[12] PASS  idempotency: one key row for three sends   (507 ms)
+        3 sends, 1 key row, 1 booking
+[13] PASS  reschedule: move A -> B   (506 ms)
+        moved 1 -> 2: old slot free again, new slot booked, 1 audit row
+[14] PASS  reschedule A -> B twice: second is a no-op (item 2)   (508 ms)
+        2nd and 3rd send: 200 moved=false, still 1 booking, still 1 audit row, no slot leaked
+[15] PASS  reschedule into a taken slot -> 409, no half move   (508 ms)
+        409 and the booking stayed on slot 1: a refused move is not a half move
+[16] PASS  rush_move: one winner, losers keep their slots (item 3)   (516 ms)
+        5 moves at once -> {409: 4, 200: 1}, losers kept their own slots
+[17] PASS  lock removed -> the database answers 409 (item 4)   (1083 ms)
+        lock removed: {409: 19, 201: 1}, 19 of the 19 refusals came from the database itself ({'SLOT_TAKEN_BY_DB': 19}); lock AND index removed: 20 bookings on one slot
+------------------------------------------------------------------------------
+17/17 checks passed
+==============================================================================
